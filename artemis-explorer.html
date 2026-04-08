@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Artemis Image Explorer — AI-Powered NASA Mission Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #080c12;
+    --surface: #0e1520;
+    --surface2: #141e2e;
+    --border: rgba(255,255,255,0.08);
+    --border-hover: rgba(255,255,255,0.18);
+    --text: #e8edf5;
+    --text-muted: #6b7a90;
+    --text-dim: #3a4558;
+    --accent: #4a8fff;
+    --accent2: #00d4aa;
+    --amber: #f5a623;
+    --red: #ff5a5a;
+    --mono: 'Space Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 25% 40%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 40% 10%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 55% 60%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 70% 25%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 82% 75%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 45%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 15% 80%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 63% 90%, rgba(255,255,255,0.4) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── API KEY GATE ─────────────────────────────── */
+  #key-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: var(--bg);
+  }
+
+  #key-gate.hidden { display: none; }
+
+  .gate-card {
+    background: var(--surface);
+    border: 1px solid var(--border-hover);
+    border-radius: 14px;
+    padding: 2rem 2rem 1.75rem;
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .gate-moon {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #4a8fff, #0a1628);
+    border: 1px solid rgba(74,143,255,0.4);
+    margin-bottom: 1.25rem;
+    position: relative;
+  }
+
+  .gate-moon::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.25), transparent 60%);
+  }
+
+  .gate-title {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 6px;
+    letter-spacing: 0.02em;
+  }
+
+  .gate-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+    font-weight: 300;
+  }
+
+  .gate-sub a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(74,143,255,0.3);
+  }
+
+  .gate-sub a:hover { border-color: var(--accent); }
+
+  .input-wrap {
+    position: relative;
+    margin-bottom: 10px;
+  }
+
+  .key-input {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 11px 42px 11px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border-hover);
+    background: var(--surface2);
+    color: var(--text);
+    outline: none;
+    letter-spacing: 0.04em;
+    transition: border-color 0.15s;
+  }
+
+  .key-input::placeholder { color: var(--text-dim); }
+  .key-input:focus { border-color: var(--accent); }
+  .key-input.error { border-color: var(--red); }
+
+  .toggle-vis {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-dim);
+    font-size: 13px;
+    padding: 0;
+    transition: color 0.15s;
+  }
+
+  .toggle-vis:hover { color: var(--text-muted); }
+
+  .key-error {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--red);
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+    min-height: 14px;
+  }
+
+  .gate-btn {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    padding: 11px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    background: rgba(74,143,255,0.12);
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-bottom: 1.25rem;
+  }
+
+  .gate-btn:hover { background: rgba(74,143,255,0.22); }
+  .gate-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .gate-note {
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+
+  /* ── HEADER ───────────────────────────────────── */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    backdrop-filter: blur(12px);
+    background: rgba(8,12,18,0.85);
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+
+  .logo-mark {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #4a8fff, #0a1628);
+    border: 1px solid rgba(74,143,255,0.4);
+    flex-shrink: 0; position: relative;
+  }
+
+  .logo-mark::after {
+    content: ''; position: absolute; inset: 4px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.3), transparent 60%);
+  }
+
+  .logo-text { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; color: var(--text); }
+  .logo-text span { color: var(--accent); }
+
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  .badge {
+    font-family: var(--mono); font-size: 10px; padding: 3px 8px; border-radius: 20px;
+    border: 1px solid rgba(74,143,255,0.3); color: var(--accent);
+    background: rgba(74,143,255,0.07); letter-spacing: 0.06em;
+  }
+
+  .key-indicator {
+    font-family: var(--mono); font-size: 10px; color: var(--accent2);
+    display: flex; align-items: center; gap: 5px; cursor: pointer;
+    padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(0,212,170,0.2);
+    background: rgba(0,212,170,0.06); letter-spacing: 0.04em;
+    transition: all 0.15s;
+  }
+
+  .key-indicator:hover { border-color: rgba(0,212,170,0.4); }
+
+  .key-indicator .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent2); }
+
+  /* ── MAIN ─────────────────────────────────────── */
+  main { position: relative; z-index: 5; max-width: 1200px; margin: 0 auto; padding: 2.5rem 2rem 4rem; }
+
+  .hero { margin-bottom: 2.5rem; }
+
+  .hero h1 {
+    font-family: var(--mono); font-size: clamp(22px, 3vw, 32px); font-weight: 700;
+    color: var(--text); letter-spacing: -0.01em; margin-bottom: 8px;
+  }
+
+  .hero h1 span { color: var(--accent); }
+
+  .hero p { font-size: 14px; color: var(--text-muted); font-weight: 300; max-width: 500px; line-height: 1.6; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 2rem; }
+
+  .chip {
+    font-family: var(--mono); font-size: 11px; padding: 6px 14px; border-radius: 4px;
+    border: 1px solid var(--border); background: transparent; color: var(--text-muted);
+    cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em;
+  }
+
+  .chip:hover { border-color: var(--border-hover); color: var(--text); }
+  .chip.active { border-color: var(--accent); color: var(--accent); background: rgba(74,143,255,0.08); }
+
+  .status {
+    font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+    margin-bottom: 1.5rem; letter-spacing: 0.04em; display: flex; align-items: center; gap: 8px;
+  }
+
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+
+  .card {
+    border-radius: 8px; overflow: hidden; border: 1px solid var(--border);
+    cursor: pointer; background: var(--surface); transition: border-color 0.2s, transform 0.2s; position: relative;
+  }
+
+  .card:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+
+  .card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: var(--surface2); }
+
+  .card-body { padding: 10px 12px 12px; }
+
+  .card-title { font-size: 12px; font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
+
+  .card-date { font-family: var(--mono); font-size: 10px; color: var(--text-dim); letter-spacing: 0.04em; }
+
+  .card-ai-hint {
+    position: absolute; top: 8px; right: 8px; font-family: var(--mono); font-size: 9px;
+    padding: 3px 7px; border-radius: 3px; background: rgba(8,12,18,0.85);
+    color: var(--accent); border: 1px solid rgba(74,143,255,0.3);
+    opacity: 0; transition: opacity 0.2s; letter-spacing: 0.04em;
+  }
+
+  .card:hover .card-ai-hint { opacity: 1; }
+
+  .empty { grid-column: 1/-1; text-align: center; padding: 4rem 0; font-family: var(--mono); font-size: 13px; color: var(--text-dim); }
+
+  /* ── MODAL ────────────────────────────────────── */
+  .overlay {
+    display: none; position: fixed; inset: 0; background: rgba(4,8,14,0.88);
+    z-index: 200; align-items: center; justify-content: center;
+    padding: 1.5rem; backdrop-filter: blur(6px);
+  }
+
+  .overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface); border: 1px solid var(--border-hover);
+    border-radius: 12px; width: 100%; max-width: 820px;
+    max-height: 90vh; overflow-y: auto; animation: slideUp 0.2s ease;
+  }
+
+  @keyframes slideUp { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  .modal-img-wrap { position: relative; }
+
+  .modal-img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; border-radius: 11px 11px 0 0; background: var(--surface2); }
+
+  .modal-img-overlay { position: absolute; bottom: 0; left: 0; right: 0; height: 80px; background: linear-gradient(transparent, var(--surface)); }
+
+  .modal-body { padding: 1.25rem 1.5rem 1.5rem; }
+
+  .modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 1rem; }
+
+  .modal-title { font-size: 15px; font-weight: 500; color: var(--text); line-height: 1.4; }
+
+  .modal-meta { font-family: var(--mono); font-size: 10px; color: var(--text-dim); margin-top: 3px; letter-spacing: 0.04em; }
+
+  .close-btn {
+    flex-shrink: 0; width: 28px; height: 28px; border-radius: 6px;
+    border: 1px solid var(--border); background: transparent; color: var(--text-muted);
+    cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+  }
+
+  .close-btn:hover { border-color: var(--border-hover); color: var(--text); }
+
+  .modal-desc { font-size: 13px; color: var(--text-muted); line-height: 1.65; margin-bottom: 1.25rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .analyze-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
+    padding: 9px 18px; border-radius: 6px; border: 1px solid var(--accent);
+    background: rgba(74,143,255,0.1); color: var(--accent);
+    cursor: pointer; transition: all 0.15s;
+  }
+
+  .analyze-btn:hover { background: rgba(74,143,255,0.18); }
+  .analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .analysis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 1.25rem; animation: fadeIn 0.4s ease; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 560px) { .analysis-grid { grid-template-columns: 1fr; } }
+
+  .analysis-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+
+  .analysis-card.full { grid-column: 1 / -1; }
+
+  .analysis-label { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+
+  .label-dot { width: 5px; height: 5px; border-radius: 50%; }
+  .dot-blue { background: var(--accent); }
+  .dot-teal { background: var(--accent2); }
+  .dot-amber { background: var(--amber); }
+  .dot-purple { background: #a78bfa; }
+  .lbl-blue { color: var(--accent); }
+  .lbl-teal { color: var(--accent2); }
+  .lbl-amber { color: var(--amber); }
+  .lbl-purple { color: #a78bfa; }
+
+  .analysis-text { font-size: 12.5px; color: var(--text-muted); line-height: 1.65; font-weight: 300; }
+
+  .loading-wrap { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 16px 0; }
+
+  .loading-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s infinite; }
+  .loading-dot:nth-child(2) { animation-delay: 0.2s; }
+  .loading-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes pulse { 0%,80%,100%{opacity:0.25; transform:scale(0.9)} 40%{opacity:1; transform:scale(1)} }
+
+  .loading-text { font-family: var(--mono); font-size: 11px; color: var(--text-dim); letter-spacing: 0.05em; }
+
+  .nasa-link { font-family: var(--mono); font-size: 10px; color: var(--text-dim); margin-top: 1.5rem; letter-spacing: 0.04em; }
+  .nasa-link a { color: var(--text-muted); text-decoration: none; border-bottom: 1px solid var(--border); }
+  .nasa-link a:hover { color: var(--text); }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ── API KEY GATE ──────────────────────────────────── -->
+<div id="key-gate">
+  <div class="gate-card">
+    <div class="gate-moon"></div>
+    <p class="gate-title">ARTEMIS / EXPLORER</p>
+    <p class="gate-sub">
+      Enter your <a href="https://console.anthropic.com/settings/keys" target="_blank">Anthropic API key</a> to enable AI-powered image analysis. Your key is stored only in this browser session and never sent anywhere except Anthropic's API.
+    </p>
+    <div class="input-wrap">
+      <input class="key-input" id="key-input" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
+      <button class="toggle-vis" id="toggle-vis" title="Show/hide key">👁</button>
+    </div>
+    <p class="key-error" id="key-error"></p>
+    <button class="gate-btn" id="gate-btn">ENTER EXPLORER →</button>
+    <p class="gate-note">
+      Your key is used client-side only. It is never stored on any server.<br/>
+      Get a key at <a href="https://console.anthropic.com" target="_blank" style="color:var(--text-muted);border-bottom:1px solid var(--border);">console.anthropic.com</a>
+    </p>
+  </div>
+</div>
+
+<!-- ── HEADER ────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-mark"></div>
+    <span class="logo-text">ARTEMIS<span>/</span>EXPLORER</span>
+  </div>
+  <div class="header-right">
+    <span class="badge">AI-POWERED</span>
+    <div class="key-indicator" id="key-indicator" title="Click to change API key">
+      <span class="dot"></span> KEY ACTIVE
+    </div>
+  </div>
+</header>
+
+<!-- ── MAIN ──────────────────────────────────────────── -->
+<main>
+  <div class="hero">
+    <h1>NASA Artemis <span>Image Explorer</span></h1>
+    <p>Browse the Artemis mission archive and unlock AI-powered analysis of lunar imagery, launch sequences, and crew moments.</p>
+  </div>
+
+  <div class="filters" id="filters">
+    <button class="chip active" data-q="artemis moon">All missions</button>
+    <button class="chip" data-q="artemis launch rocket">Launches</button>
+    <button class="chip" data-q="artemis lunar surface">Lunar surface</button>
+    <button class="chip" data-q="artemis crew astronaut">Crew</button>
+    <button class="chip" data-q="orion spacecraft capsule">Orion capsule</button>
+    <button class="chip" data-q="SLS space launch system">SLS rocket</button>
+  </div>
+
+  <div class="status">
+    <span class="dot"></span>
+    <span id="status-label">CONNECTING TO NASA IMAGE ARCHIVE...</span>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="empty">LOADING MISSION DATA...</div>
+  </div>
+
+  <p class="nasa-link">Images sourced from <a href="https://images.nasa.gov" target="_blank">NASA Image and Video Library</a> · All images public domain · AI analysis powered by Claude</p>
+</main>
+
+<!-- ── MODAL ──────────────────────────────────────────── -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="modal-img-wrap">
+      <img id="modal-img" src="" alt="" class="modal-img" />
+      <div class="modal-img-overlay"></div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-header">
+        <div>
+          <p class="modal-title" id="modal-title"></p>
+          <p class="modal-meta" id="modal-meta"></p>
+        </div>
+        <button class="close-btn" id="close-btn">✕</button>
+      </div>
+      <p class="modal-desc" id="modal-desc"></p>
+      <button class="analyze-btn" id="analyze-btn">
+        <span>✦</span> ANALYZE WITH AI
+      </button>
+      <div id="analysis-result"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let apiKey = sessionStorage.getItem('anthropic_key') || '';
+  let currentItem = null;
+
+  // ── KEY GATE ─────────────────────────────────────────
+  function showGate(msg) {
+    document.getElementById('key-gate').classList.remove('hidden');
+    if (msg) {
+      document.getElementById('key-error').textContent = msg;
+      document.getElementById('key-input').classList.add('error');
+    }
+  }
+
+  function hideGate() {
+    document.getElementById('key-gate').classList.add('hidden');
+  }
+
+  if (apiKey) hideGate();
+
+  document.getElementById('toggle-vis').onclick = () => {
+    const inp = document.getElementById('key-input');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  };
+
+  document.getElementById('key-input').oninput = () => {
+    document.getElementById('key-error').textContent = '';
+    document.getElementById('key-input').classList.remove('error');
+  };
+
+  document.getElementById('key-input').onkeydown = (e) => {
+    if (e.key === 'Enter') document.getElementById('gate-btn').click();
+  };
+
+  document.getElementById('gate-btn').onclick = async () => {
+    const val = document.getElementById('key-input').value.trim();
+    if (!val) { showGate('PLEASE ENTER AN API KEY'); return; }
+    if (!val.startsWith('sk-ant-')) { showGate('KEY SHOULD START WITH sk-ant-'); return; }
+
+    const btn = document.getElementById('gate-btn');
+    btn.disabled = true;
+    btn.textContent = 'VERIFYING...';
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': val, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 10, messages: [{ role: 'user', content: 'hi' }] })
+      });
+      if (res.status === 401) { showGate('INVALID API KEY — CHECK AND TRY AGAIN'); btn.disabled = false; btn.textContent = 'ENTER EXPLORER →'; return; }
+      apiKey = val;
+      sessionStorage.setItem('anthropic_key', val);
+      hideGate();
+      fetchImages('artemis moon');
+    } catch(e) {
+      showGate('COULD NOT VERIFY KEY — CHECK CONNECTION');
+      btn.disabled = false;
+      btn.textContent = 'ENTER EXPLORER →';
+    }
+  };
+
+  document.getElementById('key-indicator').onclick = () => {
+    sessionStorage.removeItem('anthropic_key');
+    apiKey = '';
+    document.getElementById('key-input').value = '';
+    document.getElementById('key-error').textContent = '';
+    showGate();
+  };
+
+  // ── NASA IMAGE FETCH ──────────────────────────────────
+  async function fetchImages(query) {
+    document.getElementById('grid').innerHTML = '<div class="empty">QUERYING NASA ARCHIVE...</div>';
+    document.getElementById('status-label').textContent = 'FETCHING MISSION DATA...';
+    try {
+      const res = await fetch(`https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page_size=30`);
+      const data = await res.json();
+      const items = (data.collection.items || []).filter(i => i.links && i.links[0]);
+      window._items = items;
+      renderGrid(items);
+      document.getElementById('status-label').textContent = `${items.length} IMAGES LOADED · CLICK ANY IMAGE TO ANALYZE`;
+    } catch(e) {
+      document.getElementById('grid').innerHTML = '<div class="empty">COULD NOT REACH NASA ARCHIVE. CHECK CONNECTION.</div>';
+      document.getElementById('status-label').textContent = 'CONNECTION FAILED';
+    }
+  }
+
+  function renderGrid(items) {
+    const grid = document.getElementById('grid');
+    if (!items.length) { grid.innerHTML = '<div class="empty">NO IMAGES FOUND.</div>'; return; }
+    grid.innerHTML = items.map((item, i) => {
+      const d = item.data[0];
+      const thumb = item.links[0].href;
+      const year = d.date_created ? d.date_created.slice(0,4) : '—';
+      return `<div class="card" onclick="openModal(${i})">
+        <span class="card-ai-hint">AI ANALYZE ✦</span>
+        <img src="${thumb}" alt="${d.title}" loading="lazy" />
+        <div class="card-body">
+          <p class="card-title">${d.title}</p>
+          <p class="card-date">${year}</p>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── MODAL ─────────────────────────────────────────────
+  function openModal(i) {
+    const item = window._items[i];
+    const d = item.data[0];
+    currentItem = { d, imgUrl: item.links[0].href };
+    document.getElementById('modal-img').src = currentItem.imgUrl;
+    document.getElementById('modal-title').textContent = d.title;
+    document.getElementById('modal-meta').textContent = d.date_created
+      ? new Date(d.date_created).toLocaleDateString('en-US', {year:'numeric',month:'long',day:'numeric'}).toUpperCase()
+      : 'DATE UNKNOWN';
+    document.getElementById('modal-desc').textContent = d.description || 'No description available.';
+    document.getElementById('analysis-result').innerHTML = '';
+    const btn = document.getElementById('analyze-btn');
+    btn.disabled = false;
+    btn.innerHTML = '<span>✦</span> ANALYZE WITH AI';
+    document.getElementById('overlay').classList.add('open');
+  }
+
+  document.getElementById('close-btn').onclick = () => { document.getElementById('overlay').classList.remove('open'); };
+  document.getElementById('overlay').onclick = (e) => { if (e.target === document.getElementById('overlay')) document.getElementById('overlay').classList.remove('open'); };
+
+  // ── AI ANALYSIS ───────────────────────────────────────
+  document.getElementById('analyze-btn').onclick = async () => {
+    if (!currentItem || !apiKey) return;
+    const btn = document.getElementById('analyze-btn');
+    const box = document.getElementById('analysis-result');
+    btn.disabled = true;
+    btn.innerHTML = '<span>✦</span> ANALYZING...';
+    box.innerHTML = `<div class="analysis-grid"><div class="loading-wrap"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div><span class="loading-text">RUNNING AI ANALYSIS...</span></div></div>`;
+
+    try {
+      const resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: `You are an expert NASA mission analyst. Analyze Artemis program images and return a JSON object with exactly these 4 fields:
+- "mission_context": 2-3 sentences about what this image shows in the Artemis program context
+- "scene_analysis": 2-3 sentences describing key visual features — terrain, equipment, atmosphere, or personnel
+- "significance": 1-2 sentences on why this moment matters for lunar/space exploration
+- "fun_fact": one surprising or little-known fact related to what is depicted
+Return ONLY valid JSON, no markdown, no code fences.`,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'url', url: currentItem.imgUrl } },
+              { type: 'text', text: `Title: "${currentItem.d.title}". Description: "${currentItem.d.description || 'none'}". Analyze this NASA Artemis image.` }
+            ]
+          }]
+        })
+      });
+
+      if (resp.status === 401) { showGate('API KEY EXPIRED OR INVALID'); return; }
+
+      const data = await resp.json();
+      const text = (data.content || []).map(c => c.text || '').join('');
+      let parsed;
+      try { parsed = JSON.parse(text.replace(/```json|```/g,'').trim()); }
+      catch { parsed = { mission_context: text, scene_analysis:'', significance:'', fun_fact:'' }; }
+
+      const sections = [
+        { key:'mission_context', label:'MISSION CONTEXT', dot:'dot-blue', lbl:'lbl-blue', full:false },
+        { key:'scene_analysis',  label:'SCENE ANALYSIS',  dot:'dot-teal', lbl:'lbl-teal', full:false },
+        { key:'significance',    label:'SIGNIFICANCE',    dot:'dot-purple',lbl:'lbl-purple',full:false },
+        { key:'fun_fact',        label:'FUN FACT',        dot:'dot-amber', lbl:'lbl-amber', full:true  },
+      ];
+
+      box.innerHTML = `<div class="analysis-grid">${
+        sections.filter(s => parsed[s.key]).map(s => `
+          <div class="analysis-card${s.full ? ' full' : ''}">
+            <div class="analysis-label ${s.lbl}"><span class="label-dot ${s.dot}"></span>${s.label}</div>
+            <p class="analysis-text">${parsed[s.key]}</p>
+          </div>`).join('')
+      }</div>`;
+
+      btn.innerHTML = '<span>✦</span> ANALYZED';
+
+    } catch(e) {
+      box.innerHTML = `<div class="analysis-grid"><div class="analysis-card full"><p class="analysis-text">Analysis failed — please try again.</p></div></div>`;
+      btn.disabled = false;
+      btn.innerHTML = '<span>✦</span> RETRY ANALYSIS';
+    }
+  };
+
+  // ── FILTERS ────────────────────────────────────────────
+  document.getElementById('filters').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    fetchImages(chip.dataset.q);
+  });
+
+  if (apiKey) fetchImages('artemis moon');
+</script>
+</body>
+</html>
